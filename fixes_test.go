@@ -970,10 +970,46 @@ func TestInstructorCoursesReadsRecentTermsForOneInstructor(t *testing.T) {
 	if !strings.Contains(calls[0].Query, "instructor_slug=eq.john-pepper") {
 		t.Errorf("not filtered to the instructor: %s", calls[0].Query)
 	}
+	// Newest term first: the site takes the first course as its default.
+	if !strings.Contains(calls[0].Query, "order=term.desc.nullsfirst%2Ccourse_code") {
+		t.Errorf("not ordered newest term first: %s", calls[0].Query)
+	}
 
 	// Cached: a second request does not go upstream.
 	get(r, "/v1/instructors/courses?instructorSlug=john-pepper")
 	if calls := fake.requests(http.MethodGet, "instructor_recent_courses"); len(calls) != 1 {
 		t.Errorf("second request was not served from cache: %d upstream calls", len(calls))
+	}
+}
+
+// Before the view's migration, PostgREST answers 404. That must not be cached,
+// or every professor's lookup stays broken for the TTL after the fix lands.
+func TestInstructorCoursesDoesNotCacheAnUpstreamError(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	fake := newFakePostgREST(t)
+	fake.onFunc(http.MethodGet, "instructor_recent_courses", func(recordedRequest) (int, string) {
+		return http.StatusNotFound, `{"code":"PGRST205","message":"Could not find the table"}`
+	})
+	client := SupabaseClient{
+		Url:         fake.server.URL,
+		Key:         "anon",
+		cache:       NewLRUCache(defaultCacheCapacity),
+		courseCache: NewLRUCache(courseCacheCapacity),
+	}
+	r := gin.New()
+	r.GET("/v1/instructors/courses", client.handleGetInstructorCourses)
+
+	first := get(r, "/v1/instructors/courses?instructorSlug=john-pepper")
+	if first.Code != http.StatusNotFound {
+		t.Fatalf("answered %d, want the upstream 404", first.Code)
+	}
+	if got := first.Header().Get("Cache-Control"); got != "no-store" {
+		t.Errorf("Cache-Control %q, want no-store", got)
+	}
+
+	fake.on(http.MethodGet, "instructor_recent_courses", `[{"course_code":"BSCI160","term":202608}]`)
+	second := get(r, "/v1/instructors/courses?instructorSlug=john-pepper")
+	if second.Code != http.StatusOK || !strings.Contains(second.Body.String(), "BSCI160") {
+		t.Fatalf("the 404 was served from cache: %d %s", second.Code, second.Body.String())
 	}
 }

@@ -901,7 +901,8 @@ func (client SupabaseClient) handleGetActiveInstructors(ctx *gin.Context) {
 // Get the courses an instructor teaches in the scraped term or taught in the
 // two terms before it.
 //
-// The scrape follows registration, so from October `/sections` describes the
+// The scraped term is the one being registered for, not necessarily the one
+// in session. From October `/sections` describes the
 // coming spring and nothing in it says who is teaching the fall term still in
 // session. The review form needs exactly that -- a student reviews the course
 // they are sitting in, which has no grade data yet -- so it reads this instead.
@@ -916,7 +917,9 @@ func (client SupabaseClient) handleGetInstructorCourses(ctx *gin.Context) {
 	}
 
 	key := buildCacheKey(ctx.Request)
-	// The same TTL as sections: the scraper rewrites both on the same run.
+	// The same TTL as sections, which the same scrape rewrites. The backfill
+	// writes outside any scrape, so after one a professor's answer can be up
+	// to this old here, and as old again in the browser.
 	if client.serveFromCache(ctx, path, key, sectionsTTL) {
 		return
 	}
@@ -927,7 +930,28 @@ func (client SupabaseClient) handleGetInstructorCourses(ctx *gin.Context) {
 		return
 	}
 
-	client.writeAndCacheResponse(ctx, res, path, key, sectionsTTL)
+	payload, err := buildPayloadFromResponse(res)
+	if err != nil {
+		sendInternalError(ctx, path, err)
+		return
+	}
+
+	// Only a 200 is cached. Until the view's migration is applied and
+	// PostgREST's schema cache reloaded, PostgREST answers 404 (PGRST205);
+	// caching that would pin every professor's lookup to it for the TTL after
+	// the fix landed.
+	if payload.status != http.StatusOK {
+		log.Printf("GET %s answered %d upstream; not caching", path, payload.status)
+		payload.header.Del("Cache-Control")
+		ctx.Writer.Header().Set("Cache-Control", "no-store")
+		writePayload(ctx, payload, path, 0)
+		return
+	}
+
+	if writePayload(ctx, payload, path, sectionsTTL) {
+		log.Printf("Successfully handled GET %s with status %d", path, payload.status)
+	}
+	client.cacheFor(path).Set(key, payload, sectionsTTL)
 }
 
 // Get a list of all 4-letter department codes.

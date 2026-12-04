@@ -446,8 +446,9 @@ func (s SupabaseClient) getInstructorCourses(args InstructorCoursesArgs) (*http.
 	// WHERE instructor_slug = `args.InstructorSlug`
 	// ORDER BY term DESC NULLS FIRST, course_code
 	//
-	// NULL sorts first because it marks live rows written before the scraper
-	// recorded a term, which are the newest there are.
+	// NULL sorts first: it marks live rows from a scrape that passed no term,
+	// and the live rows are the newest there are. The site takes the first
+	// course as its comparison default, so the order is part of the contract.
 	params := url.Values{}
 	params.Set("select", "course_code,term")
 	params.Set("instructor_slug", fmt.Sprintf("eq.%s", args.InstructorSlug))

@@ -69,7 +69,7 @@
         </tr>
         <tr>
         <td style="text-align:left"><code>/v1/instructors/courses</code></td>
-        <td style="text-align:left">Get the courses one instructor teaches now or taught in the two terms before</td>
+        <td style="text-align:left">Get the courses one instructor teaches in the scraped term or taught in the two terms before it</td>
         <td style="text-align:left"><a href="#-v1-instructors-courses-">jump</a></td>
         </tr>
         <tr>
@@ -834,7 +834,7 @@
         <p><a href="#endpoints">(back to endpoints)</a></p>
         <p>Get the courses one instructor teaches in the term currently scraped from Testudo, or taught in the two terms before it.</p>
         <p>The scraped term follows registration, not the calendar: from October it is the coming spring, so <a href="#-v1-sections-"><code>/v1/sections</code></a> says nothing about who is teaching the fall term still in session. This endpoint covers that, which is what a review form needs to offer a student the course they are sitting in. Grade data only covers a term months after it ends.</p>
-        <p>The terms before the scraped one are the last two it moved on from, plus any loaded by hand (summer, which the scrape skips). Each course appears once per term in which the instructor taught it.</p>
+        <p>The terms before the scraped one are the two most recent before it, however they were loaded, so at most three terms in total. Only Fall and Spring terms are loaded by hand, as those are the terms a review can name. Each course appears once per term in which the instructor taught it.</p>
         <h4 id="query-parameters-6">Query Parameters</h4>
         <table>
         <thead>
@@ -872,11 +872,11 @@
         <tr>
         <td style="text-align:left"><code>term</code></td>
         <td style="text-align:center">int | null</td>
-        <td style="text-align:left">Six-digit term code. <code>null</code> only on rows from the scraped term written before terms were recorded.</td>
+        <td style="text-align:left">Six-digit term code. <code>null</code> when the scrape that wrote the scraped term's rows passed no term.</td>
         </tr>
         </tbody>
         </table>
-        <p>Newest term first, then by course code.</p>
+        <p>Newest term first (<code>null</code> first, as it is the scraped term), then by course code. An unknown slug returns <code>[]</code>.</p>
         <h4 id="example">Example</h4>
         <p>Request: <code>GET http://api.jupiterp.com/v1/instructors/courses?instructorSlug=john-pepper</code></p>
         <p>Response:</p>

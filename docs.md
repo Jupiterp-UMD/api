@@ -32,7 +32,7 @@ endpoint across both, so they cannot quietly drift apart.
 | `/v1/sections` | Get a list of sections for courses | [jump](#-v1-sections-) |
 | `/v1/instructors` | Get a list of instructors and their ratings | [jump](#-v1-instructors-) |
 | `/v1/instructors/active` | Get a list of instructors actively teaching a course | [jump](#-v1-instructors-active-) |
-| `/v1/instructors/courses` | Get the courses one instructor teaches now or taught in the two terms before | [jump](#-v1-instructors-courses-) |
+| `/v1/instructors/courses` | Get the courses one instructor teaches in the scraped term or taught in the two terms before it | [jump](#-v1-instructors-courses-) |
 | `/v1/deptList` | Get a list of 4-letter department codes | [jump](#-v1-deptlist-) |
 | `/v1/grades` | Get grade distributions for individual sections | [jump](#-v1-grades-) |
 | `/v1/grades/summary` | Get grade distributions aggregated by course, term, or instructor | [jump](#-v1-grades-summary-) |
@@ -512,7 +512,7 @@ Get the courses one instructor teaches in the term currently scraped from Testud
 
 The scraped term follows registration, not the calendar: from October it is the coming spring, so [`/v1/sections`](#-v1-sections-) says nothing about who is teaching the fall term still in session. This endpoint covers that, which is what a review form needs to offer a student the course they are sitting in. Grade data only covers a term months after it ends.
 
-The terms before the scraped one are the last two it moved on from, plus any loaded by hand (summer, which the scrape skips). Each course appears once per term in which the instructor taught it.
+The terms before the scraped one are the two most recent before it, however they were loaded, so at most three terms in total. Only Fall and Spring terms are loaded by hand, as those are the terms a review can name. Each course appears once per term in which the instructor taught it.
 
 #### Query Parameters
 
@@ -525,9 +525,9 @@ The terms before the scraped one are the last two it moved on from, plus any loa
 | field | type | description |
 | :-- | :--: | :-- |
 | `course_code` | string | The course code. |
-| `term` | int \| null | Six-digit term code. `null` only on rows from the scraped term written before terms were recorded. |
+| `term` | int \| null | Six-digit term code. `null` when the scrape that wrote the scraped term's rows passed no term. |
 
-Newest term first, then by course code.
+Newest term first (`null` first, as it is the scraped term), then by course code. An unknown slug returns `[]`.
 
 #### Example
 

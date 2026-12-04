@@ -101,7 +101,6 @@ def check_reachable(base: str):
         (f"{READ}/deptList", None),
         (f"{READ}/instructors", {"limit": "5"}),
         (f"{READ}/instructors/active", {"limit": "5"}),
-        (f"{READ}/instructors/courses", {"instructorSlug": "clyde-kruskal"}),
         (f"{READ}/sections", {"courseCodes": "CMSC132"}),
         (f"{READ}/grades", {"courseCodes": "CMSC132", "limit": "5"}),
         (f"{READ}/grades/summary", {"courseCodes": "CMSC132"}),
@@ -119,6 +118,13 @@ def check_reachable(base: str):
         # takes, so it is reported rather than passed over.
         count = len(rows_of(body))
         check(label, count > 0, f"HTTP 200 but zero rows (missing grant? RLS with no policy?)")
+
+    # One professor's recent courses are empty whenever they taught nothing in
+    # the last three terms, so this one is checked for shape, not rows.
+    path, params = f"{READ}/instructors/courses", {"instructorSlug": "clyde-kruskal"}
+    status, body = get(base, path, params)
+    label = path + f"?{urllib.parse.urlencode(params)}"
+    check(label, status == 200 and isinstance(body, list), f"HTTP {status} -- {str(body)[:120]}")
 
 
 def check_filters_bind(base: str):
