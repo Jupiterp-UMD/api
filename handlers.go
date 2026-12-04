@@ -220,6 +220,13 @@ func (s *SectionsArgs) setDefaults() {
 	}
 }
 
+// Arguments for the courses an instructor teaches now or taught recently.
+type InstructorCoursesArgs struct {
+	// The instructor's slug. Required: unfiltered, this is every instructor's
+	// courses across three terms, which nothing needs.
+	InstructorSlug string `form:"instructorSlug" binding:"required"`
+}
+
 // Arguments for getting a list of instructors.
 type InstructorArgs struct {
 	// A comma-separated list of instructor names.
@@ -889,6 +896,38 @@ func (client SupabaseClient) handleGetInstructors(ctx *gin.Context) {
 func (client SupabaseClient) handleGetActiveInstructors(ctx *gin.Context) {
 	path := "instructors/active"
 	client.getInstructorsAndSendResponse(ctx, path, "active_instructors", instructorsTTL)
+}
+
+// Get the courses an instructor teaches in the scraped term or taught in the
+// two terms before it.
+//
+// The scrape follows registration, so from October `/sections` describes the
+// coming spring and nothing in it says who is teaching the fall term still in
+// session. The review form needs exactly that -- a student reviews the course
+// they are sitting in, which has no grade data yet -- so it reads this instead.
+// Example: /v1/instructors/courses?instructorSlug=john-pepper
+func (client SupabaseClient) handleGetInstructorCourses(ctx *gin.Context) {
+	path := "instructors/courses"
+
+	var args InstructorCoursesArgs
+	if err := ctx.ShouldBindQuery(&args); err != nil {
+		sendInvalidArgsError(ctx, reflect.TypeOf(args), path, err)
+		return
+	}
+
+	key := buildCacheKey(ctx.Request)
+	// The same TTL as sections: the scraper rewrites both on the same run.
+	if client.serveFromCache(ctx, path, key, sectionsTTL) {
+		return
+	}
+
+	res, err := client.getInstructorCourses(args)
+	if err != nil {
+		sendInternalError(ctx, path, err)
+		return
+	}
+
+	client.writeAndCacheResponse(ctx, res, path, key, sectionsTTL)
 }
 
 // Get a list of all 4-letter department codes.

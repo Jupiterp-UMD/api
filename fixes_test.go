@@ -935,3 +935,45 @@ func TestEmptyDepartmentListIsNotCached(t *testing.T) {
 		t.Errorf("a full list should be cached: expected 2 upstream calls, got %d", n)
 	}
 }
+
+// The review form's course picker reads this, so it must reach the view that
+// includes past terms -- not `/sections`, which describes only the term being
+// registered for -- and must be narrowed to one instructor.
+func TestInstructorCoursesReadsRecentTermsForOneInstructor(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	fake := newFakePostgREST(t)
+	fake.on(http.MethodGet, "instructor_recent_courses", `[{"course_code":"BSCI160","term":202608}]`)
+	client := SupabaseClient{
+		Url:         fake.server.URL,
+		Key:         "anon",
+		cache:       NewLRUCache(defaultCacheCapacity),
+		courseCache: NewLRUCache(courseCacheCapacity),
+	}
+	r := gin.New()
+	r.GET("/v1/instructors/courses", client.handleGetInstructorCourses)
+
+	if res := get(r, "/v1/instructors/courses"); res.Code != http.StatusBadRequest {
+		t.Fatalf("no instructorSlug answered %d, want 400", res.Code)
+	}
+	if calls := fake.requests(http.MethodGet, "instructor_recent_courses"); len(calls) != 0 {
+		t.Fatal("an unnarrowed request reached the database")
+	}
+
+	res := get(r, "/v1/instructors/courses?instructorSlug=john-pepper")
+	if res.Code != http.StatusOK || !strings.Contains(res.Body.String(), "BSCI160") {
+		t.Fatalf("answered %d: %s", res.Code, res.Body.String())
+	}
+	calls := fake.requests(http.MethodGet, "instructor_recent_courses")
+	if len(calls) != 1 {
+		t.Fatalf("expected 1 upstream call, got %d", len(calls))
+	}
+	if !strings.Contains(calls[0].Query, "instructor_slug=eq.john-pepper") {
+		t.Errorf("not filtered to the instructor: %s", calls[0].Query)
+	}
+
+	// Cached: a second request does not go upstream.
+	get(r, "/v1/instructors/courses?instructorSlug=john-pepper")
+	if calls := fake.requests(http.MethodGet, "instructor_recent_courses"); len(calls) != 1 {
+		t.Errorf("second request was not served from cache: %d upstream calls", len(calls))
+	}
+}
