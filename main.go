@@ -137,8 +137,9 @@ func main() {
 
 		get("/sections", client.handleGetSections) // sections for courses
 
-		get("/instructors", client.handleGetInstructors)              // all instructors with ratings
-		get("/instructors/active", client.handleGetActiveInstructors) // all instructors currently teaching
+		get("/instructors", client.handleGetInstructors)               // all instructors with ratings
+		get("/instructors/active", client.handleGetActiveInstructors)  // all instructors currently teaching
+		get("/instructors/courses", client.handleGetInstructorCourses) // courses in the scraped term and the two before it
 
 		get("/grades", client.handleGetGrades)               // section-level grade distributions
 		get("/grades/summary", client.handleGetGradeSummary) // grades aggregated by course, term, or instructor

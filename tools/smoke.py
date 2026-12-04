@@ -119,6 +119,13 @@ def check_reachable(base: str):
         count = len(rows_of(body))
         check(label, count > 0, f"HTTP 200 but zero rows (missing grant? RLS with no policy?)")
 
+    # One professor's recent courses are empty whenever they taught nothing in
+    # the last three terms, so this one is checked for shape, not rows.
+    path, params = f"{READ}/instructors/courses", {"instructorSlug": "clyde-kruskal"}
+    status, body = get(base, path, params)
+    label = path + f"?{urllib.parse.urlencode(params)}"
+    check(label, status == 200 and isinstance(body, list), f"HTTP {status} -- {str(body)[:120]}")
+
 
 def check_filters_bind(base: str):
     """A filter must return strictly fewer rows than no filter, and the rows it
@@ -344,6 +351,7 @@ def check_alias_parity(base: str):
         ("/sections", {"courseCodes": "CMSC132"}),
         ("/instructors", {"limit": "5"}),
         ("/instructors/active", {"limit": "5"}),
+        ("/instructors/courses", {"instructorSlug": "clyde-kruskal"}),
         ("/grades", {"courseCodes": "CMSC132", "limit": "5"}),
         ("/grades/summary", {"courseCodes": "CMSC132"}),
         ("/grades/terms", None),

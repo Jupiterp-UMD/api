@@ -439,6 +439,23 @@ func (s SupabaseClient) getGradeSummary(args GradeSummaryArgs, table string) (*h
 	return s.requestWithPrefer(table, params.Encode(), preferCount(args.Count))
 }
 
+// Get the courses one instructor teaches in the scraped term or taught in the
+// two terms before it, newest term first.
+func (s SupabaseClient) getInstructorCourses(args InstructorCoursesArgs) (*http.Response, error) {
+	// SELECT course_code, term FROM instructor_recent_courses
+	// WHERE instructor_slug = `args.InstructorSlug`
+	// ORDER BY term DESC NULLS FIRST, course_code
+	//
+	// NULL sorts first: it marks live rows from a scrape that passed no term,
+	// and the live rows are the newest there are. The site takes the first
+	// course as its comparison default, so the order is part of the contract.
+	params := url.Values{}
+	params.Set("select", "course_code,term")
+	params.Set("instructor_slug", fmt.Sprintf("eq.%s", args.InstructorSlug))
+	params.Set("order", "term.desc.nullsfirst,course_code")
+	return s.request("instructor_recent_courses", params.Encode())
+}
+
 // Get every term for which grade data has been loaded, newest first.
 func (s SupabaseClient) getGradeTerms() (*http.Response, error) {
 	// SELECT * FROM grade_terms ORDER BY term DESC
