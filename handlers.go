@@ -7,7 +7,9 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"net/url"
 	"reflect"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -952,6 +954,93 @@ func (client SupabaseClient) handleGetInstructorCourses(ctx *gin.Context) {
 		log.Printf("Successfully handled GET %s with status %d", path, payload.status)
 	}
 	client.cacheFor(path).Set(key, payload, sectionsTTL)
+}
+
+// A single course code: a 4-letter department and a 3-digit number with an
+// optional letter suffix, as in CMSC330 or ENGL101S.
+var courseCodePattern = regexp.MustCompile(`^[A-Z]{4}[0-9]{3}[A-Z]{0,2}$`)
+
+// Arguments for the endpoints that describe one course.
+type CourseDetailArgs struct {
+	// The course. Required: these views are only ever read a course at a time,
+	// and unfiltered they are every instructor of every course.
+	CourseCode string `form:"courseCode" binding:"required"`
+}
+
+// Serve every row of `table` for one course, in `order`.
+//
+// Shared by the course-page endpoints, which differ only in the view they read.
+func (client SupabaseClient) serveCourseDetail(ctx *gin.Context, path, table, order string, ttl time.Duration) {
+	var args CourseDetailArgs
+	if err := ctx.ShouldBindQuery(&args); err != nil {
+		sendInvalidArgsError(ctx, reflect.TypeOf(args), path, err)
+		return
+	}
+	course := strings.ToUpper(strings.TrimSpace(args.CourseCode))
+	if !courseCodePattern.MatchString(course) {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "courseCode must look like CMSC330"})
+		return
+	}
+
+	key := buildCacheKey(ctx.Request)
+	if client.serveFromCache(ctx, path, key, ttl) {
+		return
+	}
+
+	params := url.Values{}
+	params.Set("select", "*")
+	params.Set("course_code", "eq."+course)
+	params.Set("order", order)
+	res, err := client.request(table, params.Encode())
+	if err != nil {
+		sendInternalError(ctx, path, err)
+		return
+	}
+
+	payload, err := buildPayloadFromResponse(res)
+	if err != nil {
+		sendInternalError(ctx, path, err)
+		return
+	}
+
+	// Only a 200 is cached, for the reason given in handleGetInstructorCourses:
+	// until the view's migration is applied PostgREST answers 404, and caching
+	// that would outlive the fix.
+	if payload.status != http.StatusOK {
+		log.Printf("GET %s answered %d upstream; not caching", path, payload.status)
+		payload.header.Del("Cache-Control")
+		ctx.Writer.Header().Set("Cache-Control", "no-store")
+		writePayload(ctx, payload, path, 0)
+		return
+	}
+
+	if writePayload(ctx, payload, path, ttl) {
+		log.Printf("Successfully handled GET %s with status %d", path, payload.status)
+	}
+	client.cacheFor(path).Set(key, payload, ttl)
+}
+
+// Get who taught a course, term by term, newest term first.
+//
+// Covers every term with grade data, plus the scraped term and the one before
+// it. Rows from a term with grades carry that instructor's GPA in the course
+// that term; the two newest terms have none yet.
+// Example: /v1/courses/instructors?courseCode=CMSC330
+func (client SupabaseClient) handleGetCourseInstructors(ctx *gin.Context) {
+	// The newest two terms come from the same scrape that rewrites sections.
+	client.serveCourseDetail(ctx, "courses/instructors", "course_term_instructors",
+		"term.desc,instructor", sectionsTTL)
+}
+
+// Get how each instructor of a course is rated in that course.
+//
+// One row per instructor with at least one review naming the course.
+// Example: /v1/courses/ratings?courseCode=CMSC330
+func (client SupabaseClient) handleGetCourseRatings(ctx *gin.Context) {
+	// As short as the reviews list: this is an aggregate of the same rows, and
+	// a page showing a new review beside a count that excludes it reads as a bug.
+	client.serveCourseDetail(ctx, "courses/ratings", "course_instructor_ratings",
+		"review_count.desc,instructor", reviewsTTL)
 }
 
 // Get a list of all 4-letter department codes.

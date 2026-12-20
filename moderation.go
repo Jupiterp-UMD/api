@@ -864,9 +864,17 @@ var reviewSortOrders = map[string]string{
 func (client SupabaseClient) HandleListReviews(ctx *gin.Context) {
 	path := "v1/reviews"
 
+	// One of the two is required. A professor page reads by slug, a course
+	// page by course code alone; with neither, this is every review on the
+	// site, which nothing needs and nothing should be able to page through.
 	slug := ctx.Query("instructorSlug")
-	if slug == "" {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": "instructorSlug is required"})
+	course := strings.ToUpper(strings.TrimSpace(ctx.Query("courseCode")))
+	if slug == "" && course == "" {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "instructorSlug or courseCode is required"})
+		return
+	}
+	if course != "" && !courseCodePattern.MatchString(course) {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "courseCode must look like CMSC330"})
 		return
 	}
 
@@ -895,12 +903,14 @@ func (client SupabaseClient) HandleListReviews(ctx *gin.Context) {
 
 	params := url.Values{}
 	params.Set("select", "*")
-	params.Set("instructor_slug", "eq."+slug)
+	if slug != "" {
+		params.Set("instructor_slug", "eq."+slug)
+	}
 	params.Set("order", reviewSortOrders[page.Sort])
 	params.Set("limit", strconv.FormatUint(uint64(page.Limit), 10))
 	params.Set("offset", strconv.FormatUint(uint64(page.Offset), 10))
-	if course := ctx.Query("courseCode"); course != "" {
-		params.Set("course_code", "eq."+strings.ToUpper(course))
+	if course != "" {
+		params.Set("course_code", "eq."+course)
 	}
 	if page.Rating != nil {
 		stars := int(*page.Rating)
