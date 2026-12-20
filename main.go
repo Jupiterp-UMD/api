@@ -134,6 +134,7 @@ func main() {
 		get("/courses/withSections", client.handleCoursesWithSections) // courses with sections
 		get("/courses/instructors", client.handleGetCourseInstructors) // who taught a course, term by term
 		get("/courses/ratings", client.handleGetCourseRatings)         // per-instructor ratings within a course
+		get("/courses/details", client.handleGetCourseDetails)         // a course's details, current term or not
 
 		get("/deptList", client.handleGetDepartments) // list of all 4-letter department codes
 

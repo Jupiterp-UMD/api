@@ -31,6 +31,7 @@ endpoint across both, so they cannot quietly drift apart.
 | `/v1/courses/withSections` | Get a list of courses, including section data for each course | [jump](#-v1-courses-withsections-) |
 | `/v1/courses/instructors` | Get who taught one course, term by term | [jump](#-v1-courses-instructors-) |
 | `/v1/courses/ratings` | Get how each instructor of one course is rated in that course | [jump](#-v1-courses-ratings-) |
+| `/v1/courses/details` | Get one course's details, whether or not it is offered this term | [jump](#-v1-courses-details-) |
 | `/v1/sections` | Get a list of sections for courses | [jump](#-v1-sections-) |
 | `/v1/instructors` | Get a list of instructors and their ratings | [jump](#-v1-instructors-) |
 | `/v1/instructors/active` | Get a list of instructors actively teaching a course | [jump](#-v1-instructors-active-) |
@@ -590,6 +591,40 @@ Most-reviewed first. An unknown course returns `[]`.
 #### Example
 
 Request: `GET http://api.jupiterp.com/v1/courses/ratings?courseCode=CMSC330`
+
+### `/v1/courses/details`
+
+[(back to endpoints)](#endpoints)
+
+Get one course's details, whether or not it is offered in the term currently scraped from Testudo.
+
+`/v1/courses` only lists courses offered in that term. This returns the last details scraped for a course, with the term they are from, so a course that has stopped being offered still has a title and description.
+
+#### Query Parameters
+
+| parameter | type | description | example |
+| :-- | :--: | :-- | :-- |
+| `courseCode` | string | **Required.** One course code. | `PHIL370` |
+
+#### Output
+
+| field | type | description |
+| :-- | :--: | :-- |
+| `course_code` | string | The course code. |
+| `name` | string | The course title. |
+| `min_credits` | int | Minimum credits. |
+| `max_credits` | int \| null | Maximum credits, when the course is variable-credit. |
+| `gen_eds` | string[] \| null | Gen Ed codes. |
+| `conditions` | string[] \| null | Prerequisites, restrictions and similar notes. |
+| `description` | string \| null | The course description. |
+| `last_term` | int \| null | The newest term the course was scraped in, as `YYYYMM`. |
+| `updated_at` | string | When these details were last written. |
+
+At most one row. A course never scraped returns `[]`.
+
+#### Example
+
+Request: `GET http://api.jupiterp.com/v1/courses/details?courseCode=PHIL370`
 
 ### `/v1/instructors/courses`
 

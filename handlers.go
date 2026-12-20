@@ -1043,6 +1043,16 @@ func (client SupabaseClient) handleGetCourseRatings(ctx *gin.Context) {
 		"review_count.desc,instructor", reviewsTTL)
 }
 
+// Get one course's details, whether or not it is offered in the current term.
+//
+// `/v1/courses` reads the scraped term's snapshot, which drops a course the
+// term it stops being offered. This reads `course_details`, which keeps the
+// last details scraped for every course along with the term they are from.
+// Example: /v1/courses/details?courseCode=PHIL370
+func (client SupabaseClient) handleGetCourseDetails(ctx *gin.Context) {
+	client.serveCourseDetail(ctx, "courses/details", "course_details", "course_code", coursesTTL)
+}
+
 // Get a list of all 4-letter department codes.
 func (client SupabaseClient) handleGetDepartments(ctx *gin.Context) {
 	path := "deptList"

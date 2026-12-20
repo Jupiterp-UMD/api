@@ -63,6 +63,11 @@
         <td style="text-align:left"><a href="#-v1-courses-ratings-">jump</a></td>
         </tr>
         <tr>
+        <td style="text-align:left"><code>/v1/courses/details</code></td>
+        <td style="text-align:left">Get one course's details, whether or not it is offered this term</td>
+        <td style="text-align:left"><a href="#-v1-courses-details-">jump</a></td>
+        </tr>
+        <tr>
         <td style="text-align:left"><code>/v1/sections</code></td>
         <td style="text-align:left">Get a list of sections for courses</td>
         <td style="text-align:left"><a href="#-v1-sections-">jump</a></td>
@@ -1025,12 +1030,95 @@
         <p>Most-reviewed first. An unknown course returns <code>[]</code>.</p>
         <h4 id="example-1">Example</h4>
         <p>Request: <code>GET http://api.jupiterp.com/v1/courses/ratings?courseCode=CMSC330</code></p>
+        <h3 id="-v1-courses-details-"><code>/v1/courses/details</code></h3>
+        <p><a href="#endpoints">(back to endpoints)</a></p>
+        <p>Get one course's details, whether or not it is offered in the term currently scraped from Testudo.</p>
+        <p><code>/v1/courses</code> only lists courses offered in that term. This returns the last details scraped for a course, with the term they are from, so a course that has stopped being offered still has a title and description.</p>
+        <h4 id="query-parameters-8">Query Parameters</h4>
+        <table>
+        <thead>
+        <tr>
+        <th style="text-align:left">parameter</th>
+        <th style="text-align:center">type</th>
+        <th style="text-align:left">description</th>
+        <th style="text-align:left">example</th>
+        </tr>
+        </thead>
+        <tbody>
+        <tr>
+        <td style="text-align:left"><code>courseCode</code></td>
+        <td style="text-align:center">string</td>
+        <td style="text-align:left"><strong>Required.</strong> One course code.</td>
+        <td style="text-align:left"><code>PHIL370</code></td>
+        </tr>
+        </tbody>
+        </table>
+        <h4 id="output-8">Output</h4>
+        <table>
+        <thead>
+        <tr>
+        <th style="text-align:left">field</th>
+        <th style="text-align:center">type</th>
+        <th style="text-align:left">description</th>
+        </tr>
+        </thead>
+        <tbody>
+        <tr>
+        <td style="text-align:left"><code>course_code</code></td>
+        <td style="text-align:center">string</td>
+        <td style="text-align:left">The course code.</td>
+        </tr>
+        <tr>
+        <td style="text-align:left"><code>name</code></td>
+        <td style="text-align:center">string</td>
+        <td style="text-align:left">The course title.</td>
+        </tr>
+        <tr>
+        <td style="text-align:left"><code>min_credits</code></td>
+        <td style="text-align:center">int</td>
+        <td style="text-align:left">Minimum credits.</td>
+        </tr>
+        <tr>
+        <td style="text-align:left"><code>max_credits</code></td>
+        <td style="text-align:center">int | null</td>
+        <td style="text-align:left">Maximum credits, when the course is variable-credit.</td>
+        </tr>
+        <tr>
+        <td style="text-align:left"><code>gen_eds</code></td>
+        <td style="text-align:center">string[] | null</td>
+        <td style="text-align:left">Gen Ed codes.</td>
+        </tr>
+        <tr>
+        <td style="text-align:left"><code>conditions</code></td>
+        <td style="text-align:center">string[] | null</td>
+        <td style="text-align:left">Prerequisites, restrictions and similar notes.</td>
+        </tr>
+        <tr>
+        <td style="text-align:left"><code>description</code></td>
+        <td style="text-align:center">string | null</td>
+        <td style="text-align:left">The course description.</td>
+        </tr>
+        <tr>
+        <td style="text-align:left"><code>last_term</code></td>
+        <td style="text-align:center">int | null</td>
+        <td style="text-align:left">The newest term the course was scraped in, as <code>YYYYMM</code>.</td>
+        </tr>
+        <tr>
+        <td style="text-align:left"><code>updated_at</code></td>
+        <td style="text-align:center">string</td>
+        <td style="text-align:left">When these details were last written.</td>
+        </tr>
+        </tbody>
+        </table>
+        <p>At most one row. A course never scraped returns <code>[]</code>.</p>
+        <h4 id="example-2">Example</h4>
+        <p>Request: <code>GET http://api.jupiterp.com/v1/courses/details?courseCode=PHIL370</code></p>
         <h3 id="-v1-instructors-courses-"><code>/v1/instructors/courses</code></h3>
         <p><a href="#endpoints">(back to endpoints)</a></p>
         <p>Get the courses one instructor teaches in the term currently scraped from Testudo, or taught in the two terms before it.</p>
         <p>The scraped term follows registration, not the calendar: from October it is the coming spring, so <a href="#-v1-sections-"><code>/v1/sections</code></a> says nothing about who is teaching the fall term still in session. This endpoint covers that, which is what a review form needs to offer a student the course they are sitting in. Grade data only covers a term months after it ends.</p>
         <p>The terms before the scraped one are the two most recent before it, however they were loaded, so at most three terms in total. Only Fall and Spring terms are loaded by hand, as those are the terms a review can name. Each course appears once per term in which the instructor taught it.</p>
-        <h4 id="query-parameters-8">Query Parameters</h4>
+        <h4 id="query-parameters-9">Query Parameters</h4>
         <table>
         <thead>
         <tr>
@@ -1049,7 +1137,7 @@
         </tr>
         </tbody>
         </table>
-        <h4 id="output-8">Output</h4>
+        <h4 id="output-9">Output</h4>
         <table>
         <thead>
         <tr>
@@ -1072,7 +1160,7 @@
         </tbody>
         </table>
         <p>Newest term first (<code>null</code> first, as it is the scraped term), then by course code. An unknown slug returns <code>[]</code>.</p>
-        <h4 id="example-2">Example</h4>
+        <h4 id="example-3">Example</h4>
         <p>Request: <code>GET http://api.jupiterp.com/v1/instructors/courses?instructorSlug=john-pepper</code></p>
         <p>Response:</p>
 <pre><code>[
@@ -1085,9 +1173,9 @@
         <h3 id="-v1-deptlist-"><code>/v1/deptList</code></h3>
         <p><a href="#endpoints">(back to endpoints)</a></p>
         <p>Get a list of 4-letter department codes.</p>
-        <h4 id="query-parameters-9">Query parameters</h4>
+        <h4 id="query-parameters-10">Query parameters</h4>
         <p>None</p>
-        <h4 id="output-9">Output</h4>
+        <h4 id="output-10">Output</h4>
         <table>
         <thead>
         <tr>
@@ -1113,7 +1201,7 @@
         <p><a href="#endpoints">(back to endpoints)</a></p>
         <p>Gets grade distributions for individual course sections, as released by the University Registrar under the Maryland Public Information Act. Data covers fall and spring terms from Fall 2010 through Spring 2026; winter and summer terms were not released.</p>
         <p>For counts aggregated across sections, terms, or instructors, use the <code>summary</code> endpoint below.</p>
-        <h4 id="query-parameters-10">Query parameters</h4>
+        <h4 id="query-parameters-11">Query parameters</h4>
         <table>
         <thead>
         <tr>
@@ -1180,7 +1268,7 @@
         </tr>
         </tbody>
         </table>
-        <h4 id="output-10">Output</h4>
+        <h4 id="output-11">Output</h4>
         <table>
         <thead>
         <tr>
@@ -1293,7 +1381,7 @@
         <p>Gets grade distributions with the individual sections summed together. This is usually the endpoint you want: <code>groupBy=course</code> answers &quot;how hard is this course&quot;, <code>groupBy=term</code> answers &quot;has it changed&quot;, <code>groupBy=instructor</code> answers &quot;who should I take it with&quot;, and <code>groupBy=instructorOverall</code> answers &quot;how does this professor grade in general&quot;.</p>
         <p>Note that <code>instructorOverall</code> and <code>instructorTerm</code> aggregate across every course, so they take no course filter; passing <code>courseCodes</code>, <code>prefix</code>, or <code>number</code> with them returns 400 rather than silently ignoring the filter.</p>
         <p><code>instructorTerm</code> and <code>includeCarried=true</code> are computed per request, so they must be narrowed: <code>instructorTerm</code> requires an instructor filter, and <code>includeCarried=true</code> requires a course or an instructor filter. Without one they return 400. The other groupings are precomputed and may be requested unfiltered.</p>
-        <h4 id="query-parameters-11">Query parameters</h4>
+        <h4 id="query-parameters-12">Query parameters</h4>
         <table>
         <thead>
         <tr>
@@ -1380,7 +1468,7 @@
         </tr>
         </tbody>
         </table>
-        <h4 id="output-11">Output</h4>
+        <h4 id="output-12">Output</h4>
         <p>All groupings return the summed grade buckets (<code>a_plus</code> through <code>other</code>), <code>total</code>, <code>graded</code>, and <code>gpa</code>, defined exactly as on <code>/v1/grades</code>. In addition:</p>
         <table>
         <thead>
@@ -1501,7 +1589,7 @@
         <h3 id="-v1-grades-terms-"><code>/v1/grades/terms</code></h3>
         <p><a href="#endpoints">(back to endpoints)</a></p>
         <p>Gets every term for which grade data has been loaded, newest first. Takes no parameters. Useful for discovering coverage before querying, since the released data covers fall and spring only.</p>
-        <h4 id="output-12">Output</h4>
+        <h4 id="output-13">Output</h4>
         <table>
         <thead>
         <tr>
@@ -1543,7 +1631,7 @@
         </tr>
         </tbody>
         </table>
-        <h4 id="example-3">Example</h4>
+        <h4 id="example-4">Example</h4>
         <p>Request: <code>GET http://api.jupiterp.com/v1/grades/terms</code></p>
         <p>Response:</p>
 <pre><code>[
