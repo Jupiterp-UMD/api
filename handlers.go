@@ -48,6 +48,10 @@ const (
 	gradeSummaryByInstructorOverallTable = "instructor_grades"
 	// One row per instructor per term. Backs the trend chart.
 	gradeSummaryByInstructorTermTable = "instructor_term_grades"
+	// One row per course per instructor per term. Backs a grade distribution
+	// narrowed to a span of terms, and the comparison of a course's instructors
+	// over that span.
+	gradeSummaryByCourseInstructorTermTable = "course_instructor_term_grades"
 )
 
 // True for the views that carry instructor columns, and so can be filtered by
@@ -57,7 +61,8 @@ func isInstructorSummary(table string) bool {
 	case gradeSummaryByInstructorTable,
 		gradeSummaryByInstructorAllTable,
 		gradeSummaryByInstructorOverallTable,
-		gradeSummaryByInstructorTermTable:
+		gradeSummaryByInstructorTermTable,
+		gradeSummaryByCourseInstructorTermTable:
 		return true
 	}
 	return false
@@ -78,10 +83,15 @@ func isCourselessSummary(table string) bool {
 // narrowed to one professor or course. The others are materialized.
 func needsNarrowing(table string) bool {
 	return table == gradeSummaryByInstructorAllTable ||
-		table == gradeSummaryByInstructorTermTable
+		table == gradeSummaryByInstructorTermTable ||
+		table == gradeSummaryByCourseInstructorTermTable
 }
 
 func narrowingError(table string) string {
+	if table == gradeSummaryByCourseInstructorTermTable {
+		return "groupBy=courseInstructorTerm requires a course filter (courseCodes, prefix, " +
+			"or number) or an instructor filter (instructorSlug, instructorId, or instructor)"
+	}
 	if table == gradeSummaryByInstructorTermTable {
 		return "groupBy=instructorTerm requires instructorSlug, instructorId, or instructor"
 	}
@@ -92,7 +102,8 @@ func narrowingError(table string) string {
 // True for the views carrying a `term` column.
 func hasTermColumn(table string) bool {
 	return table == gradeSummaryByTermTable ||
-		table == gradeSummaryByInstructorTermTable
+		table == gradeSummaryByInstructorTermTable ||
+		table == gradeSummaryByCourseInstructorTermTable
 }
 
 /* ================================= ARGS ================================== */
@@ -398,11 +409,12 @@ type GradeSummaryArgs struct {
 	//   instructor         one row per course per instructor
 	//   instructorOverall  one row per instructor, across every course
 	//   instructorTerm     one row per instructor per term
+	//   courseInstructorTerm  one row per course per instructor per term
 	//
 	// The last two are what a professor page needs - a headline GPA across
 	// everything they have taught, and a trend over time - and neither was
 	// expressible before.
-	GroupBy string `form:"groupBy" binding:"omitempty,oneof=course term instructor instructorOverall instructorTerm"`
+	GroupBy string `form:"groupBy" binding:"omitempty,oneof=course term instructor instructorOverall instructorTerm courseInstructorTerm"`
 
 	// When grouping by instructor, also count sections whose instructor was
 	// carried from a different lecture group or a differently-coded offering.
@@ -487,6 +499,8 @@ func (g GradeSummaryArgs) summaryTable() string {
 		return gradeSummaryByInstructorOverallTable
 	case "instructorTerm":
 		return gradeSummaryByInstructorTermTable
+	case "courseInstructorTerm":
+		return gradeSummaryByCourseInstructorTermTable
 	default:
 		return gradeSummaryByCourseTable
 	}

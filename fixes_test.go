@@ -765,6 +765,7 @@ func TestUnnarrowedPerRequestSummariesAreRefused(t *testing.T) {
 
 	for _, target := range []string{
 		"/v1/grades/summary?groupBy=instructorTerm",
+		"/v1/grades/summary?groupBy=courseInstructorTerm",
 		"/v1/grades/summary?groupBy=instructor&includeCarried=true",
 	} {
 		if res := get(r, target); res.Code != http.StatusBadRequest {
@@ -777,6 +778,8 @@ func TestUnnarrowedPerRequestSummariesAreRefused(t *testing.T) {
 
 	for _, target := range []string{
 		"/v1/grades/summary?groupBy=instructorTerm&instructorSlug=shane-walsh",
+		"/v1/grades/summary?groupBy=courseInstructorTerm&courseCodes=CMSC132",
+		"/v1/grades/summary?groupBy=courseInstructorTerm&instructorSlug=shane-walsh&term=gte.202408",
 		"/v1/grades/summary?groupBy=instructor&includeCarried=true&courseCodes=CMSC132",
 		"/v1/grades/summary?groupBy=instructor&includeCarried=true&instructorId=7",
 		// Materialized, so unfiltered is fine.

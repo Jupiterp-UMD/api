@@ -778,12 +778,12 @@ Note that `instructorOverall` and `instructorTerm` aggregate across every course
 
 | param | description | example |
 |:--|:--|:--|
-| `groupBy` (optional) | One of `course` (default), `term`, `instructor`, `instructorOverall`, or `instructorTerm`. `course` returns one record per course across every term on file; `term` one record per course per term; `instructor` one record per course per instructor; `instructorOverall` one record per instructor across every course they have taught; `instructorTerm` one record per instructor per term. | `groupBy=instructorOverall` |
+| `groupBy` (optional) | One of `course` (default), `term`, `instructor`, `instructorOverall`, `instructorTerm`, or `courseInstructorTerm`. `course` returns one record per course across every term on file; `term` one record per course per term; `instructor` one record per course per instructor; `instructorOverall` one record per instructor across every course they have taught; `instructorTerm` one record per instructor per term; `courseInstructorTerm` one record per course per instructor per term, and requires a course or instructor filter. | `groupBy=instructorOverall` |
 | `includeCarried` (optional) | Only meaningful with `groupBy=instructor`. When true, also counts sections whose instructor was carried across lecture groups (`instructor_source` of `course`). Wider coverage, lower confidence. Defaults to false. | `includeCarried=true` |
 | `courseCodes` (optional) | A string of one or multiple comma-separated course codes; cannot be combined with `prefix` or `number`. | `courseCodes=CMSC132` |
 | `prefix` (optional) | The course prefix to match records to. | `prefix=CMSC3` |
 | `number` (optional) | The course number to search for across multiple departments. | `number=433` |
-| `term` (optional) | Equalities/inequalities to filter by term code. Only valid with `groupBy=term` or `groupBy=instructorTerm`; the other groupings aggregate across every term on file and will reject this parameter rather than ignore it. | `term=gte.202008` |
+| `term` (optional) | Equalities/inequalities to filter by term code. Only valid with `groupBy=term`, `groupBy=instructorTerm` or `groupBy=courseInstructorTerm`; the other groupings aggregate across every term on file and will reject this parameter rather than ignore it. | `term=gte.202008` |
 | `instructor` (optional) | Return only the given instructor, in "First Last" order. Case-sensitive, exact. **Prefer `instructorSlug`:** the same professor is spelled several different ways across the registrar's grade files, Testudo, and PlanetTerp, so an exact name match silently returns nothing for a large share of instructors. Requires an instructor grouping. | `instructor=Anwar%20Mamat` |
 | `instructorSlug` (optional) | Return only the given instructor, by Jupiterp slug. This resolves through instructor identity rather than string equality, so it cannot miss because of a middle name or an accent. Requires an instructor grouping. | `instructorSlug=shane-walsh` |
 | `instructorId` (optional) | Return only the given instructor, by numeric id. Requires an instructor grouping. | `instructorId=4711` |
@@ -801,7 +801,7 @@ All groupings return the summed grade buckets (`a_plus` through `other`), `total
 | field | type | description |
 | :-- | :--: | :-- |
 | `course_code` | string | The course these counts are for. |
-| `term` | int | Only present when `groupBy=term`. |
+| `term` | int | Only present when `groupBy=term`, `instructorTerm` or `courseInstructorTerm`. |
 | `instructor` | string | Present on the instructor groupings; the instructor's canonical display name. |
 | `instructor_id` | int | Present on the instructor groupings; the Jupiterp instructor id. |
 | `instructor_slug` | string | Present on the instructor groupings; the Jupiterp slug, which is the professor page URL segment. |

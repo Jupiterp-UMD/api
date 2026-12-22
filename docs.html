@@ -1393,7 +1393,7 @@
         <tbody>
         <tr>
         <td style="text-align:left"><code>groupBy</code> (optional)</td>
-        <td style="text-align:left">One of <code>course</code> (default), <code>term</code>, <code>instructor</code>, <code>instructorOverall</code>, or <code>instructorTerm</code>. <code>course</code> returns one record per course across every term on file; <code>term</code> one record per course per term; <code>instructor</code> one record per course per instructor; <code>instructorOverall</code> one record per instructor across every course they have taught; <code>instructorTerm</code> one record per instructor per term.</td>
+        <td style="text-align:left">One of <code>course</code> (default), <code>term</code>, <code>instructor</code>, <code>instructorOverall</code>, <code>instructorTerm</code>, or <code>courseInstructorTerm</code>. <code>course</code> returns one record per course across every term on file; <code>term</code> one record per course per term; <code>instructor</code> one record per course per instructor; <code>instructorOverall</code> one record per instructor across every course they have taught; <code>instructorTerm</code> one record per instructor per term; <code>courseInstructorTerm</code> one record per course per instructor per term, and requires a course or instructor filter.</td>
         <td style="text-align:left"><code>groupBy=instructorOverall</code></td>
         </tr>
         <tr>
@@ -1418,7 +1418,7 @@
         </tr>
         <tr>
         <td style="text-align:left"><code>term</code> (optional)</td>
-        <td style="text-align:left">Equalities/inequalities to filter by term code. Only valid with <code>groupBy=term</code> or <code>groupBy=instructorTerm</code>; the other groupings aggregate across every term on file and will reject this parameter rather than ignore it.</td>
+        <td style="text-align:left">Equalities/inequalities to filter by term code. Only valid with <code>groupBy=term</code>, <code>groupBy=instructorTerm</code> or <code>groupBy=courseInstructorTerm</code>; the other groupings aggregate across every term on file and will reject this parameter rather than ignore it.</td>
         <td style="text-align:left"><code>term=gte.202008</code></td>
         </tr>
         <tr>
@@ -1487,7 +1487,7 @@
         <tr>
         <td style="text-align:left"><code>term</code></td>
         <td style="text-align:center">int</td>
-        <td style="text-align:left">Only present when <code>groupBy=term</code>.</td>
+        <td style="text-align:left">Only present when <code>groupBy=term</code>, <code>instructorTerm</code> or <code>courseInstructorTerm</code>.</td>
         </tr>
         <tr>
         <td style="text-align:left"><code>instructor</code></td>
