@@ -7,7 +7,9 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"net/url"
 	"reflect"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -46,6 +48,10 @@ const (
 	gradeSummaryByInstructorOverallTable = "instructor_grades"
 	// One row per instructor per term. Backs the trend chart.
 	gradeSummaryByInstructorTermTable = "instructor_term_grades"
+	// One row per course per instructor per term. Backs a grade distribution
+	// narrowed to a span of terms, and the comparison of a course's instructors
+	// over that span.
+	gradeSummaryByCourseInstructorTermTable = "course_instructor_term_grades"
 )
 
 // True for the views that carry instructor columns, and so can be filtered by
@@ -55,7 +61,8 @@ func isInstructorSummary(table string) bool {
 	case gradeSummaryByInstructorTable,
 		gradeSummaryByInstructorAllTable,
 		gradeSummaryByInstructorOverallTable,
-		gradeSummaryByInstructorTermTable:
+		gradeSummaryByInstructorTermTable,
+		gradeSummaryByCourseInstructorTermTable:
 		return true
 	}
 	return false
@@ -76,10 +83,15 @@ func isCourselessSummary(table string) bool {
 // narrowed to one professor or course. The others are materialized.
 func needsNarrowing(table string) bool {
 	return table == gradeSummaryByInstructorAllTable ||
-		table == gradeSummaryByInstructorTermTable
+		table == gradeSummaryByInstructorTermTable ||
+		table == gradeSummaryByCourseInstructorTermTable
 }
 
 func narrowingError(table string) string {
+	if table == gradeSummaryByCourseInstructorTermTable {
+		return "groupBy=courseInstructorTerm requires a course filter (courseCodes, prefix, " +
+			"or number) or an instructor filter (instructorSlug, instructorId, or instructor)"
+	}
 	if table == gradeSummaryByInstructorTermTable {
 		return "groupBy=instructorTerm requires instructorSlug, instructorId, or instructor"
 	}
@@ -90,7 +102,8 @@ func narrowingError(table string) string {
 // True for the views carrying a `term` column.
 func hasTermColumn(table string) bool {
 	return table == gradeSummaryByTermTable ||
-		table == gradeSummaryByInstructorTermTable
+		table == gradeSummaryByInstructorTermTable ||
+		table == gradeSummaryByCourseInstructorTermTable
 }
 
 /* ================================= ARGS ================================== */
@@ -396,11 +409,12 @@ type GradeSummaryArgs struct {
 	//   instructor         one row per course per instructor
 	//   instructorOverall  one row per instructor, across every course
 	//   instructorTerm     one row per instructor per term
+	//   courseInstructorTerm  one row per course per instructor per term
 	//
 	// The last two are what a professor page needs - a headline GPA across
 	// everything they have taught, and a trend over time - and neither was
 	// expressible before.
-	GroupBy string `form:"groupBy" binding:"omitempty,oneof=course term instructor instructorOverall instructorTerm"`
+	GroupBy string `form:"groupBy" binding:"omitempty,oneof=course term instructor instructorOverall instructorTerm courseInstructorTerm"`
 
 	// When grouping by instructor, also count sections whose instructor was
 	// carried from a different lecture group or a differently-coded offering.
@@ -485,6 +499,8 @@ func (g GradeSummaryArgs) summaryTable() string {
 		return gradeSummaryByInstructorOverallTable
 	case "instructorTerm":
 		return gradeSummaryByInstructorTermTable
+	case "courseInstructorTerm":
+		return gradeSummaryByCourseInstructorTermTable
 	default:
 		return gradeSummaryByCourseTable
 	}
@@ -952,6 +968,103 @@ func (client SupabaseClient) handleGetInstructorCourses(ctx *gin.Context) {
 		log.Printf("Successfully handled GET %s with status %d", path, payload.status)
 	}
 	client.cacheFor(path).Set(key, payload, sectionsTTL)
+}
+
+// A single course code: a 4-letter department and a 3-digit number with an
+// optional letter suffix, as in CMSC330 or ENGL101S.
+var courseCodePattern = regexp.MustCompile(`^[A-Z]{4}[0-9]{3}[A-Z]{0,2}$`)
+
+// Arguments for the endpoints that describe one course.
+type CourseDetailArgs struct {
+	// The course. Required: these views are only ever read a course at a time,
+	// and unfiltered they are every instructor of every course.
+	CourseCode string `form:"courseCode" binding:"required"`
+}
+
+// Serve every row of `table` for one course, in `order`.
+//
+// Shared by the course-page endpoints, which differ only in the view they read.
+func (client SupabaseClient) serveCourseDetail(ctx *gin.Context, path, table, order string, ttl time.Duration) {
+	var args CourseDetailArgs
+	if err := ctx.ShouldBindQuery(&args); err != nil {
+		sendInvalidArgsError(ctx, reflect.TypeOf(args), path, err)
+		return
+	}
+	course := strings.ToUpper(strings.TrimSpace(args.CourseCode))
+	if !courseCodePattern.MatchString(course) {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "courseCode must look like CMSC330"})
+		return
+	}
+
+	key := buildCacheKey(ctx.Request)
+	if client.serveFromCache(ctx, path, key, ttl) {
+		return
+	}
+
+	params := url.Values{}
+	params.Set("select", "*")
+	params.Set("course_code", "eq."+course)
+	params.Set("order", order)
+	res, err := client.request(table, params.Encode())
+	if err != nil {
+		sendInternalError(ctx, path, err)
+		return
+	}
+
+	payload, err := buildPayloadFromResponse(res)
+	if err != nil {
+		sendInternalError(ctx, path, err)
+		return
+	}
+
+	// Only a 200 is cached, for the reason given in handleGetInstructorCourses:
+	// until the view's migration is applied PostgREST answers 404, and caching
+	// that would outlive the fix.
+	if payload.status != http.StatusOK {
+		log.Printf("GET %s answered %d upstream; not caching", path, payload.status)
+		payload.header.Del("Cache-Control")
+		ctx.Writer.Header().Set("Cache-Control", "no-store")
+		writePayload(ctx, payload, path, 0)
+		return
+	}
+
+	if writePayload(ctx, payload, path, ttl) {
+		log.Printf("Successfully handled GET %s with status %d", path, payload.status)
+	}
+	client.cacheFor(path).Set(key, payload, ttl)
+}
+
+// Get who taught a course, term by term, newest term first.
+//
+// Covers every term with grade data, plus the scraped term and the one before
+// it. Rows from a term with grades carry that instructor's GPA in the course
+// that term; the two newest terms have none yet.
+// Example: /v1/courses/instructors?courseCode=CMSC330
+func (client SupabaseClient) handleGetCourseInstructors(ctx *gin.Context) {
+	// The newest two terms come from the same scrape that rewrites sections.
+	client.serveCourseDetail(ctx, "courses/instructors", "course_term_instructors",
+		"term.desc,instructor", sectionsTTL)
+}
+
+// Get how each instructor of a course is rated in that course.
+//
+// One row per instructor with at least one review naming the course.
+// Example: /v1/courses/ratings?courseCode=CMSC330
+func (client SupabaseClient) handleGetCourseRatings(ctx *gin.Context) {
+	// As short as the reviews list: this is an aggregate of the same rows, and
+	// a page showing a new review beside a count that excludes it reads as a bug.
+	client.serveCourseDetail(ctx, "courses/ratings", "course_instructor_ratings",
+		"review_count.desc,instructor", reviewsTTL)
+}
+
+// Get one course's details, whether or not it is offered in the current term.
+//
+// `/v1/courses` reads the scraped term's snapshot, which drops a course the
+// term it stops being offered. This reads `course_details`, which keeps the
+// last details scraped for every course along with the term they are from.
+// Example: /v1/courses/details?courseCode=PHIL370
+func (client SupabaseClient) handleGetCourseDetails(ctx *gin.Context) {
+	client.serveCourseDetail(ctx, "courses/details", "course_details", "course_code", coursesTTL)
 }
 
 // Get a list of all 4-letter department codes.

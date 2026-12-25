@@ -29,6 +29,9 @@ endpoint across both, so they cannot quietly drift apart.
 | `/v1/courses` | Get a list of courses with full course info | [jump](#-v1-courses-) |
 | `/v1/courses/minified` | Get a list of courses with just the code and title for each | [jump](#-v1-courses-minified-) |
 | `/v1/courses/withSections` | Get a list of courses, including section data for each course | [jump](#-v1-courses-withsections-) |
+| `/v1/courses/instructors` | Get who taught one course, term by term | [jump](#-v1-courses-instructors-) |
+| `/v1/courses/ratings` | Get how each instructor of one course is rated in that course | [jump](#-v1-courses-ratings-) |
+| `/v1/courses/details` | Get one course's details, whether or not it is offered this term | [jump](#-v1-courses-details-) |
 | `/v1/sections` | Get a list of sections for courses | [jump](#-v1-sections-) |
 | `/v1/instructors` | Get a list of instructors and their ratings | [jump](#-v1-instructors-) |
 | `/v1/instructors/active` | Get a list of instructors actively teaching a course | [jump](#-v1-instructors-active-) |
@@ -504,6 +507,125 @@ Response:
 ]
 ```
 
+### `/v1/courses/instructors`
+
+[(back to endpoints)](#endpoints)
+
+Get who taught one course, term by term.
+
+Covers every term with grade data, plus the term currently scraped from Testudo and the one before it. Those two newest terms have no grades yet, so their rows carry no numbers.
+
+#### Query Parameters
+
+| parameter | type | description | example |
+| :-- | :--: | :-- | :-- |
+| `courseCode` | string | **Required.** One course code. | `CMSC330` |
+
+#### Output
+
+| field | type | description |
+| :-- | :--: | :-- |
+| `course_code` | string | The course code. |
+| `term` | int | Six-digit term code. |
+| `instructor_id` | int | The instructor's id. |
+| `instructor_slug` | string | The instructor's slug. |
+| `instructor` | string | The instructor's name. |
+| `section_count` | int \| null | Sections of the course this instructor taught that term. `null` for a term without grade data. |
+| `graded` | int \| null | Students given a letter grade in those sections. `null` for a term without grade data. |
+| `gpa` | float \| null | This instructor's average GPA in the course that term. `null` without grade data. |
+
+Newest term first, then by instructor name. An unknown course returns `[]`.
+
+#### Example
+
+Request: `GET http://api.jupiterp.com/v1/courses/instructors?courseCode=CMSC330`
+
+Response:
+```
+[
+  {
+    "course_code": "CMSC330",
+    "term": 202601,
+    "instructor_id": 4211,
+    "instructor_slug": "anwar-mamat",
+    "instructor": "Anwar Mamat",
+    "section_count": 7,
+    "graded": 229,
+    "gpa": 3.033
+  }
+]
+```
+
+### `/v1/courses/ratings`
+
+[(back to endpoints)](#endpoints)
+
+Get how each instructor of one course is rated in that course.
+
+One row per instructor with at least one published review naming the course. `rating` is the plain average of those reviews, from Jupiterp and PlanetTerp together; it is not recency-weighted the way an instructor's overall `display_rating` is.
+
+#### Query Parameters
+
+| parameter | type | description | example |
+| :-- | :--: | :-- | :-- |
+| `courseCode` | string | **Required.** One course code. | `CMSC330` |
+
+#### Output
+
+| field | type | description |
+| :-- | :--: | :-- |
+| `course_code` | string | The course code. |
+| `instructor_id` | int | The instructor's id. |
+| `instructor_slug` | string | The instructor's slug. |
+| `instructor` | string | The instructor's name. |
+| `rating` | float | Average of this instructor's reviews for this course. |
+| `review_count` | int | How many reviews that is. |
+| `jupiterp_review_count` | int | How many of them were submitted on Jupiterp. |
+| `last_review_at` | string | When the newest of them was written. |
+| `overall_rating` | float \| null | The instructor's `display_rating` across all courses. |
+| `overall_review_count` | int | The instructor's review count across all courses. |
+| `is_active` | bool | Whether the instructor is teaching in the scraped term. |
+
+Most-reviewed first. An unknown course returns `[]`.
+
+#### Example
+
+Request: `GET http://api.jupiterp.com/v1/courses/ratings?courseCode=CMSC330`
+
+### `/v1/courses/details`
+
+[(back to endpoints)](#endpoints)
+
+Get one course's details, whether or not it is offered in the term currently scraped from Testudo.
+
+`/v1/courses` only lists courses offered in that term. This returns the last details scraped for a course, with the term they are from, so a course that has stopped being offered still has a title and description.
+
+#### Query Parameters
+
+| parameter | type | description | example |
+| :-- | :--: | :-- | :-- |
+| `courseCode` | string | **Required.** One course code. | `PHIL370` |
+
+#### Output
+
+| field | type | description |
+| :-- | :--: | :-- |
+| `course_code` | string | The course code. |
+| `name` | string | The course title. |
+| `min_credits` | int | Minimum credits. |
+| `max_credits` | int \| null | Maximum credits, when the course is variable-credit. |
+| `gen_eds` | string[] \| null | Gen Ed codes. |
+| `conditions` | string[] \| null | Prerequisites, restrictions and similar notes. |
+| `description` | string \| null | The course description. |
+| `last_term` | int \| null | The newest term the course was scraped in, as `YYYYMM`. |
+| `updated_at` | string | When these details were last written. |
+
+At most one row. A course never scraped returns `[]`.
+
+#### Example
+
+Request: `GET http://api.jupiterp.com/v1/courses/details?courseCode=PHIL370`
+
 ### `/v1/instructors/courses`
 
 [(back to endpoints)](#endpoints)
@@ -656,12 +778,12 @@ Note that `instructorOverall` and `instructorTerm` aggregate across every course
 
 | param | description | example |
 |:--|:--|:--|
-| `groupBy` (optional) | One of `course` (default), `term`, `instructor`, `instructorOverall`, or `instructorTerm`. `course` returns one record per course across every term on file; `term` one record per course per term; `instructor` one record per course per instructor; `instructorOverall` one record per instructor across every course they have taught; `instructorTerm` one record per instructor per term. | `groupBy=instructorOverall` |
+| `groupBy` (optional) | One of `course` (default), `term`, `instructor`, `instructorOverall`, `instructorTerm`, or `courseInstructorTerm`. `course` returns one record per course across every term on file; `term` one record per course per term; `instructor` one record per course per instructor; `instructorOverall` one record per instructor across every course they have taught; `instructorTerm` one record per instructor per term; `courseInstructorTerm` one record per course per instructor per term, and requires a course or instructor filter. | `groupBy=instructorOverall` |
 | `includeCarried` (optional) | Only meaningful with `groupBy=instructor`. When true, also counts sections whose instructor was carried across lecture groups (`instructor_source` of `course`). Wider coverage, lower confidence. Defaults to false. | `includeCarried=true` |
 | `courseCodes` (optional) | A string of one or multiple comma-separated course codes; cannot be combined with `prefix` or `number`. | `courseCodes=CMSC132` |
 | `prefix` (optional) | The course prefix to match records to. | `prefix=CMSC3` |
 | `number` (optional) | The course number to search for across multiple departments. | `number=433` |
-| `term` (optional) | Equalities/inequalities to filter by term code. Only valid with `groupBy=term` or `groupBy=instructorTerm`; the other groupings aggregate across every term on file and will reject this parameter rather than ignore it. | `term=gte.202008` |
+| `term` (optional) | Equalities/inequalities to filter by term code. Only valid with `groupBy=term`, `groupBy=instructorTerm` or `groupBy=courseInstructorTerm`; the other groupings aggregate across every term on file and will reject this parameter rather than ignore it. | `term=gte.202008` |
 | `instructor` (optional) | Return only the given instructor, in "First Last" order. Case-sensitive, exact. **Prefer `instructorSlug`:** the same professor is spelled several different ways across the registrar's grade files, Testudo, and PlanetTerp, so an exact name match silently returns nothing for a large share of instructors. Requires an instructor grouping. | `instructor=Anwar%20Mamat` |
 | `instructorSlug` (optional) | Return only the given instructor, by Jupiterp slug. This resolves through instructor identity rather than string equality, so it cannot miss because of a middle name or an accent. Requires an instructor grouping. | `instructorSlug=shane-walsh` |
 | `instructorId` (optional) | Return only the given instructor, by numeric id. Requires an instructor grouping. | `instructorId=4711` |
@@ -679,7 +801,7 @@ All groupings return the summed grade buckets (`a_plus` through `other`), `total
 | field | type | description |
 | :-- | :--: | :-- |
 | `course_code` | string | The course these counts are for. |
-| `term` | int | Only present when `groupBy=term`. |
+| `term` | int | Only present when `groupBy=term`, `instructorTerm` or `courseInstructorTerm`. |
 | `instructor` | string | Present on the instructor groupings; the instructor's canonical display name. |
 | `instructor_id` | int | Present on the instructor groupings; the Jupiterp instructor id. |
 | `instructor_slug` | string | Present on the instructor groupings; the Jupiterp slug, which is the professor page URL segment. |
@@ -838,8 +960,8 @@ submitter's identity columns at all.
 
 | parameter | description | example |
 | :-- | :-- | :-- |
-| `instructorSlug` (required) | Whose reviews to return. | `instructorSlug=shane-walsh` |
-| `courseCode` (optional) | Restrict to one course. | `courseCode=CMSC132` |
+| `instructorSlug` | Whose reviews to return. Required unless `courseCode` is given. | `instructorSlug=shane-walsh` |
+| `courseCode` | Restrict to one course. On its own, every professor's reviews for that course. | `courseCode=CMSC132` |
 | `sort` (optional) | `newest` (default), `oldest`, `highest` or `lowest`. Rating sorts break ties newest first. | `sort=highest` |
 | `rating` (optional) | One star bucket, `1` to `5`: `4` is 4.0 up to but not including 5.0, so a 4.5 counts as four stars. | `rating=4` |
 | `source` (optional) | `jupiterp` or `planetterp`. | `source=jupiterp` |
@@ -850,6 +972,9 @@ total order, so paging through one with `offset` returns each review exactly
 once.
 
 The total is returned in the `Content-Range` header.
+
+Each review carries the `instructor_slug` and `instructor_name` of the professor
+it is about, so a course's reviews can be listed without a lookup per row.
 
 Each review carries a `source`: `jupiterp` for reviews submitted here, or
 `planetterp` for reviews imported once from PlanetTerp. PlanetTerp reviews have
